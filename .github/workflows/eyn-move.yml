@@ -1,0 +1,40 @@
+# Made by everythingyouneed.dev. Copies your old repositories into branches of this one, and is removed afterwards.
+# 2026-12-23T22:19:33.570Z
+name: Move to one repository
+on:
+  push:
+    paths: ['.github/workflows/eyn-move.yml']
+permissions:
+  contents: write
+jobs:
+  move:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Copy with all earlier versions
+        env:
+          OWNER: ${{ github.repository_owner }}
+          TOKEN: ${{ github.token }}
+          FILTER_BRANCH_SQUELCH_WARNING: '1'
+        run: |
+          set -euo pipefail
+          HOST="${EYN_GIT_HOST:-https://github.com}"
+          HERE="${EYN_GIT_HERE:-https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY.git}"
+          git init -q "$RUNNER_TEMP/move"
+          cd "$RUNNER_TEMP/move"
+          git config user.name everythingyouneed.dev
+          git config user.email actions@users.noreply.github.com
+          move() {
+            if [ -n "$(git ls-remote --heads "$HERE" "refs/heads/$2")" ]; then echo "$2 is there already"; return; fi
+            git fetch -q "$HOST/$OWNER/$1.git" "+HEAD:refs/heads/$2"
+            # GitHub does not let an Action push workflow files, so those stay out.
+            if [ -n "$(git log -1 --format=%h "refs/heads/$2" -- .github/workflows)" ]; then
+              git checkout -q --detach "refs/heads/$2"
+              git filter-branch -f --index-filter 'git rm -r -q --cached --ignore-unmatch .github' "refs/heads/$2"
+            fi
+            git push -q "$HERE" "refs/heads/$2:refs/heads/$2"
+            echo "$1 is now branch $2"
+          }
+          move my-study-eyn study
+          move my-side-quests-eyn side-quests
+          move my-game-profile-eyn games
